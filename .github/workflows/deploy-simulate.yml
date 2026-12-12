@@ -1,0 +1,24 @@
+name: Deploy simulate-match
+
+# Auto-deploys the Edge Function whenever its code changes on main.
+# One-time setup: add SUPABASE_ACCESS_TOKEN as a repo secret
+# (Supabase dashboard -> Account Settings -> Access Tokens -> Generate).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/simulate-match/**'
+      - '.github/workflows/deploy-simulate.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+      - name: Deploy simulate-match
+        run: supabase functions deploy simulate-match --project-ref odoxrehhukluvbmriwhc
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
