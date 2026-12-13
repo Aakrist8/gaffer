@@ -51,6 +51,7 @@ class Room {
     this.rosterSize = 11,
     this.turnStartedAt,
     this.championId,
+    this.mode = 'present',
   });
 
   factory Room.fromJson(Map<String, dynamic> json) => Room(
@@ -74,6 +75,7 @@ class Room {
     rerollsUsed: (json['rerolls_used'] as num?)?.toInt() ?? 0,
     rosterSize: (json['roster_size'] as num?)?.toInt() ?? 11,
     championId: json['champion_id'] as String?,
+    mode: json['mode'] as String? ?? 'present',
     turnStartedAt: json['turn_started_at'] == null
         ? null
         : DateTime.tryParse(json['turn_started_at'].toString()),
@@ -98,6 +100,9 @@ class Room {
   final int rosterSize;
   final DateTime? turnStartedAt;
   final String? championId;
+  final String mode;
+
+  String get modeLabel => mode == 'legends' ? 'Legends Only' : 'Present Squads';
 
   bool get isLobby => status == RoomStatus.lobby;
   bool get isFull => playerCount >= maxPlayers;

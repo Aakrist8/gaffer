@@ -19,6 +19,7 @@ class RoomRepository {
     required int maxPlayers,
     required String formationId,
     required String displayName,
+    String mode = 'present',
   }) async {
     final row = await _client.rpc(
       'create_room',
@@ -26,6 +27,7 @@ class RoomRepository {
         'p_max_players': maxPlayers,
         'p_formation_id': formationId,
         'p_display_name': displayName.trim(),
+        'p_mode': mode,
       },
     );
     return Room.fromJson(_asMap(row));
@@ -149,6 +151,15 @@ String friendlyRoomError(Object error) {
   }
   if (message.contains('invalid_player_count')) {
     return 'Pick between 2 and 10 players.';
+  }
+  if (message.contains('mode_pool_too_small')) {
+    return 'Not enough players in this mode for that many friends.';
+  }
+  if (message.contains('wrong_mode')) {
+    return 'That player is not in this game mode.';
+  }
+  if (message.contains('invalid_mode')) {
+    return 'Choose Present Squads or Legends Only.';
   }
   if (message.contains('turn_not_expired')) {
     return 'That turn has not timed out yet.';

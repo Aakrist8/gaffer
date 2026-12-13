@@ -1,16 +1,24 @@
-"""Generate player_ratings.xlsx from assets/data/seed.json.
+"""Generate player_ratings.xlsx — TWO modes, per-club sheets.
 
 Workbook layout:
-  - README           instructions
-  - All Players      master sheet (187 players)
-  - <Club> x8        one sheet per club
+  - README               instructions (read first)
+  - Present - All Players
+  - Legends - All Players
+  - Present - <Club> x8  present-day squads (era 2020s)
+  - Legends - <Club> x8  legend players only
 
-Edit ONLY the yellow "Your Rating" column. Leave it blank if unchanged.
-Import merges every sheet by hidden Player ID (club sheets win on conflict).
+Assistant-added players (from tools/pool_additions.json) appear at the
+bottom of each club sheet and at the end of each master sheet with a
+blank ID. Delete a row to filter that player out entirely.
+
+Edit ONLY the yellow "Your Rating" column for current players.
+To ADD a missed player: fill a blank row at the bottom of a club sheet
+(Player, Nation, Pos required; Alt/Era/Value optional; PAC..PHY optional —
+leave blank and they are generated from your rating + position).
 
 Requires: pip install openpyxl
 Usage:    py tools/generate_ratings_excel.py
-Output:   player_ratings.xlsx (project root)
+Output:   gaffer_players_v2.xlsx (project root)
 """
 
 import json
@@ -23,7 +31,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "assets" / "data" / "seed.json"
-OUT = ROOT / "player_ratings.xlsx"
+OUT = ROOT / "gaffer_players_v2.xlsx"
+ADDITIONS = ROOT / "tools" / "pool_additions.json"
 
 WEIGHTS = {
     "GK": [0.05, 0.00, 0.15, 0.05, 0.55, 0.20],
@@ -68,6 +77,8 @@ COLUMNS = [
     ("Legend", 9, False),
 ]
 
+BLANK_ROWS_PER_CLUB = 8
+
 
 def overall(player):
     w = WEIGHTS.get(player["pos"], WEIGHTS["CM"])
@@ -83,7 +94,7 @@ def sort_key(player, club_rank):
     )
 
 
-def write_sheet(ws, players, clubs_by_id):
+def write_sheet(ws, players, clubs_by_id, blank_template=None):
     for idx, (title, width, hidden) in enumerate(COLUMNS, start=1):
         letter = get_column_letter(idx)
         ws.column_dimensions[letter].width = width
@@ -98,23 +109,7 @@ def write_sheet(ws, players, clubs_by_id):
         if title == "Your Rating":
             cell.font = Font(name="Calibri", bold=True, color="101311", size=11)
 
-    for row_idx, p in enumerate(players, start=2):
-        club = clubs_by_id[p["club"]]
-        values = [
-            p["id"],
-            p["name"],
-            club["name"],
-            club.get("league", ""),
-            p["nation"],
-            p["era"],
-            p["pos"],
-            ", ".join(p.get("alt", [])),
-            overall(p),
-            None,
-            *p["attrs"],
-            p["value_m"],
-            "Yes" if p.get("legend") else "",
-        ]
+    def write_row(row_idx, values, is_blank=False):
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=row_idx, column=col, value=value)
             cell.font = Font(name="Calibri", size=11, color="191E1B")
@@ -122,21 +117,33 @@ def write_sheet(ws, players, clubs_by_id):
             if col == 9:
                 cell.font = Font(name="Calibri", size=11, bold=True, color="191E1B")
                 cell.alignment = Alignment(horizontal="center")
-            if col == 10:
+            if col == 10 or is_blank:
                 cell.fill = INPUT_FILL
-                cell.alignment = Alignment(horizontal="center")
+                if col == 10:
+                    cell.alignment = Alignment(horizontal="center")
             elif row_idx % 2 == 0:
                 cell.fill = ALT_FILL
 
-    if players:
-        last = len(players) + 1
+    for row_idx, p in enumerate(players, start=2):
+        club = clubs_by_id[p["club"]]
+        write_row(row_idx, [
+            p["id"], p["name"], club["name"], club.get("league", ""),
+            p["nation"], p["era"], p["pos"], ", ".join(p.get("alt", [])),
+            overall(p), None, *p["attrs"], p["value_m"],
+            "Yes" if p.get("legend") else "",
+        ])
+
+    next_row = len(players) + 2
+    if blank_template:
+        for _ in range(BLANK_ROWS_PER_CLUB):
+            write_row(next_row, blank_template, is_blank=True)
+            next_row += 1
+
+    last = next_row - 1
+    if last >= 2:
         validation = DataValidation(
-            type="whole",
-            operator="between",
-            formula1=40,
-            formula2=99,
-            allow_blank=True,
-            showErrorMessage=True,
+            type="whole", operator="between", formula1=40, formula2=99,
+            allow_blank=True, showErrorMessage=True,
             errorTitle="Rating out of range",
             error="Please enter a whole number between 40 and 99, or leave blank.",
             promptTitle="Your Rating",
@@ -156,45 +163,94 @@ def main():
     clubs = seed["clubs"]
     clubs_by_id = {c["id"]: c for c in clubs}
     club_rank = {c["id"]: i for i, c in enumerate(clubs)}
-    players = sorted(seed["players"], key=lambda p: sort_key(p, club_rank))
+    all_players = sorted(seed["players"], key=lambda p: sort_key(p, club_rank))
+    present_existing = [p for p in all_players if p["era"] == "2020s"]
+    legends_existing = [p for p in all_players if p.get("legend")]
+
+    additions_raw = json.loads(ADDITIONS.read_text(encoding="utf-8"))
+
+    def converted(rows, legend_flag):
+        out = []
+        for name, club, pos, alt, nation, era, year, attrs, value in rows:
+            out.append({
+                "id": "",
+                "name": name,
+                "club": club,
+                "pos": pos,
+                "alt": alt,
+                "nation": nation,
+                "era": era,
+                "year": year,
+                "attrs": attrs,
+                "value_m": value,
+                "legend": legend_flag,
+            })
+        return out
+
+    present = present_existing + converted(additions_raw.get("present", []), False)
+    legends = legends_existing + converted(additions_raw.get("legends", []), True)
 
     wb = Workbook()
-
     readme = wb.active
     readme.title = "README"
     readme.sheet_properties.pageSetUpPr.fitToPage = True
-    readme.column_dimensions["A"].width = 110
+    readme.column_dimensions["A"].width = 115
     lines = [
-        ("GAFFER — PLAYER RATINGS REVIEW", 16, True),
+        ("GAFFER — PLAYER RATINGS & NEW PLAYERS (2 MODES)", 16, True),
         ("", 11, False),
-        ("How to use this file:", 12, True),
-        ("1. Edit ONLY the yellow column:  Your Rating", 11, False),
-        ("2. Type your new overall rating (40-99). Leave it BLANK if the current rating is fine.", 11, False),
-        ('3. You may edit in the "All Players" sheet OR in the club sheets — same players, your choice.', 11, False),
-        ("4. Do not rename players, do not delete rows, and do not touch the hidden ID column A.", 11, False),
-        ("5. Current Rating (column I) is what the game shows today. PAC-SHO-PAS-DRI-DEF-PHY are shown for reference.", 11, False),
-        ("6. When done, send this exact file back. Ratings will be applied to the game pool.", 11, False),
+        ("MODES:", 12, True),
+        ("  Present Squads = current-era players only (era 2020s).", 11, False),
+        ("  Legends Only   = legend-flagged players only, from any era.", 11, False),
         ("", 11, False),
-        ("Note: overall ratings are derived from the six attributes. When you give a new rating,", 11, False),
-        ("the attributes are adjusted to hit it while keeping each player's style (e.g. pace merchants stay pacey).", 11, False),
+        ("CHANGE A RATING:", 12, True),
+        ("1. Type your new overall (40-99) in the yellow Your Rating column. Leave blank = keep current.", 11, False),
+        ("2. Edit in All Players (master) OR the club sheets — the import merges everything by hidden ID.", 11, False),
+        ("", 11, False),
+        ("ADD A MISSED PLAYER:", 12, True),
+        ("1. Assistant-added players sit at the BOTTOM of each club sheet (blank ID). Delete any row you want filtered out.", 11, False),
+        ("2. To add your own: use the blank prefilled rows at the very bottom of a club sheet.", 11, False),
+        ("2. Required: Player name, Nation, Pos (e.g. ST, CB, GK). Alt Pos optional (comma-separated).", 11, False),
+        ("3. Era: Present sheet -> 2020s (prefilled). Legends sheet -> write his decade (e.g. 1990s, 2000s, 2010s).", 11, False),
+        ("4. Your Rating is REQUIRED for new players. PAC/SHO/PAS/DRI/DEF/PHY and Value are optional —", 11, False),
+        ("   leave them blank and they are generated from your rating + position.", 11, False),
+        ("5. Do not rename existing players or delete rows. Do not touch hidden column A (ID).", 11, False),
+        ("", 11, False),
+        ("When done, send this exact file back. Ratings + new players go into the game database.", 11, False),
     ]
     for i, (text, size, bold) in enumerate(lines, start=1):
         cell = readme.cell(row=i, column=1, value=text)
         cell.font = Font(name="Calibri", size=size, bold=bold, color="191E1B")
         cell.alignment = Alignment(wrap_text=True, vertical="top")
 
-    master = wb.create_sheet("All Players")
-    write_sheet(master, players, clubs_by_id)
+    def blank_template(club, mode):
+        return [
+            None, None, club["name"], club.get("league", ""), None,
+            "2020s" if mode == "present" else None,
+            None, None, None, None, None, None, None, None, None, None, None,
+            "Yes" if mode == "legends" else "",
+        ]
 
-    for club in clubs:
-        ws = wb.create_sheet(club["name"][:31])
-        club_players = [p for p in players if p["club"] == club["id"]]
-        write_sheet(ws, club_players, clubs_by_id)
+    for mode_name, pool in [("Present", present), ("Legends", legends)]:
+        master = wb.create_sheet(f"{mode_name} - All Players")
+        write_sheet(master, pool, clubs_by_id)
+        mode_key = "present" if mode_name == "Present" else "legends"
+        for club in clubs:
+            ws = wb.create_sheet(f"{mode_name} - {club['name']}"[:31])
+            write_sheet(
+                ws,
+                [p for p in pool if p["club"] == club["id"]],
+                clubs_by_id,
+                blank_template=blank_template(club, mode_key),
+            )
 
-    wb.properties.title = "Gaffer — Player Ratings"
+    wb.properties.title = "Gaffer — Player Ratings (Present + Legends)"
     wb.properties.creator = "Gaffer"
     wb.save(OUT)
-    print(f"wrote {OUT} ({len(players)} players, {len(wb.sheetnames)} sheets)")
+    print(f"wrote {OUT}: present={len(present)} legends={len(legends)} sheets={len(wb.sheetnames)}")
+    for club in clubs:
+        cp = sum(1 for p in present if p["club"] == club["id"])
+        cl = sum(1 for p in legends if p["club"] == club["id"])
+        print(f"  {club['name']}: present={cp} legends={cl}")
 
 
 if __name__ == "__main__":
