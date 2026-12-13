@@ -18,7 +18,7 @@ leave blank and they are generated from your rating + position).
 
 Requires: pip install openpyxl
 Usage:    py tools/generate_ratings_excel.py
-Output:   gaffer_players_v2.xlsx (project root)
+Output:   gaffer_players_v3.xlsx (project root)
 """
 
 import json
@@ -31,7 +31,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "assets" / "data" / "seed.json"
-OUT = ROOT / "gaffer_players_v2.xlsx"
+OUT = ROOT / "gaffer_players_v3.xlsx"
 ADDITIONS = ROOT / "tools" / "pool_additions.json"
 
 WEIGHTS = {
