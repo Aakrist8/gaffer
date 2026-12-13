@@ -53,11 +53,12 @@ class TournamentRepository {
     return GafferMatch.fromJson(_asMap(row));
   }
 
-  /// Advance exactly one game-minute. Server-gated to real time once per
-  /// second since kickoff; throws with `too_early` if called ahead.
+  /// Advance exactly one game-minute at the broadcast pace
+  /// (2 real seconds per game-minute, enforced server-side in
+  /// migration 0008); throws with `too_early` if called ahead.
   Future<GafferMatch> advanceLive(String matchId) async {
     final row = await _client.rpc(
-      'advance_live_minute',
+      'advance_live_minute_slow',
       params: {'p_match_id': matchId},
     );
     return GafferMatch.fromJson(_asMap(row));

@@ -35,7 +35,7 @@ void main() {
         ball: const Pt(0.95, 0.5),
         nowMs: 5000,
         isTeam1: true,
-        hasPossession: false,
+        possessionBlend: -1,
         style: ManagerStyle.balanced,
       );
       expect(pos.x, lessThan(0.25));
@@ -51,7 +51,7 @@ void main() {
         ball: const Pt(0.5, 0.5),
         nowMs: 5000,
         isTeam1: true,
-        hasPossession: false,
+        possessionBlend: -1,
         style: s,
       );
       const high = ManagerStyle(
@@ -79,7 +79,7 @@ void main() {
         ball: const Pt(0.45, 0.5),
         nowMs: 3000,
         isTeam1: true,
-        hasPossession: false,
+        possessionBlend: -1,
         style: s,
       );
       const gegen = ManagerStyle(
@@ -107,7 +107,7 @@ void main() {
         ball: base,
         nowMs: 5000,
         isTeam1: true,
-        hasPossession: true,
+        possessionBlend: 1,
         style: s,
       );
       const wide = ManagerStyle(
@@ -135,7 +135,7 @@ void main() {
           ball: base,
           nowMs: from,
           isTeam1: true,
-          hasPossession: true,
+          possessionBlend: 1,
           style: ManagerStyle.balanced,
         );
         final b = playerPositionAt(
@@ -145,7 +145,7 @@ void main() {
           ball: base,
           nowMs: to,
           isTeam1: true,
-          hasPossession: true,
+          possessionBlend: 1,
           style: ManagerStyle.balanced,
         );
         return (b.x - a.x).abs() + (b.y - a.y).abs();

@@ -44,6 +44,9 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
   DateTime? _animStartReal;
   bool _advancing = false;
   DateTime? _lastAdvanceAttempt;
+  int _bannerSetForMinute = -1;
+  MatchEvent? _bannerEvent;
+  DateTime? _bannerUntil;
 
   @override
   void initState() {
@@ -68,16 +71,24 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
     final last = _lastAdvanceAttempt;
     if (last != null && _now.difference(last).inMilliseconds < 850) return;
 
-    final elapsedSeconds = _now.difference(match.startedAt!).inSeconds;
-    if (elapsedSeconds <= match.clockMinute) return;
+    // Broadcast pace: 1 game-minute per 2 real seconds.
+    final targetMinute = _now.difference(match.startedAt!).inSeconds ~/ 2;
+    if (targetMinute <= match.clockMinute) return;
 
     _advancing = true;
     _lastAdvanceAttempt = _now;
     try {
-      await ref.read(tournamentRepositoryProvider).advanceLive(match.id);
+      var current = match;
+      var attempts = 0;
+      while (current.clockMinute < targetMinute && attempts < 5) {
+        current = await ref
+            .read(tournamentRepositoryProvider)
+            .advanceLive(match.id);
+        attempts++;
+      }
     } catch (_) {
       // too_early (device clock ahead of server) or already advanced
-      // by another viewer — the stream will reflect the true minute.
+      // by another viewer â€” the stream will reflect the true minute.
     } finally {
       _advancing = false;
     }
@@ -98,7 +109,7 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
   String _clockLabel(int minute, GafferMatch match) {
     if (match.isPlayed) return 'FT';
     if (minute > 120) return 'PENS';
-    if (minute > 90) return 'ET ${minute - 90}′';
+    if (minute > 90) return 'ET ${minute - 90}â€²';
     return "$minute'";
   }
 
@@ -208,6 +219,16 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
             final animEvent = _eventForMinute(events, clock);
             final animProgress = _animProgress(animEvent);
 
+            // Set the event banner once per new minute.
+            if (_bannerSetForMinute != clock) {
+              _bannerSetForMinute = clock;
+              final banner = _bannerSourceEvent(events, clock);
+              _bannerEvent = banner;
+              _bannerUntil = banner == null
+                  ? null
+                  : _now.add(Duration(milliseconds: _bannerDurationMs(banner)));
+            }
+
             // Continuous idle possession so quiet minutes still look
             // alive: ball circulates through field players, alternating
             // team every 3 game-minutes.
@@ -226,16 +247,57 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                 : (_now.difference(_animStartReal!).inMilliseconds / 1000)
                       .clamp(0.0, 1.0);
             final possessionIsTeam1 = (clock ~/ 3).isEven;
-            final ball = animEvent != null && animProgress < 1
-                ? _ballPosition(animEvent, animProgress, spots, match)
-                : match.isLive
-                ? idleBallPosition(
-                    clock + minuteFraction,
-                    orderedSpots[possessionIsTeam1] ?? const [],
-                    seedKey:
-                        '${match.id}:${possessionIsTeam1 ? match.team1UserId : match.team2UserId}',
-                  )
-                : const Pt(0.5, 0.5);
+            Pt idleBall() => idleBallPosition(
+              clock + minuteFraction,
+              orderedSpots[possessionIsTeam1] ?? const [],
+              seedKey:
+                  '${match!.id}:${possessionIsTeam1 ? match.team1UserId : match.team2UserId}',
+            );
+            final sinceAnimMs = _animStartReal == null
+                ? 999999
+                : _now.difference(_animStartReal!).inMilliseconds;
+            Pt ball;
+            if (animEvent != null && animProgress < 1) {
+              ball = _ballPosition(animEvent, animProgress, spots, match);
+            } else if (animEvent != null && sinceAnimMs < _holdMs(animEvent)) {
+              // Ball stays in the net / with the keeper / wide while the
+              // event banner plays â€” no teleport back to centre.
+              ball = _ballPosition(animEvent, 1, spots, match);
+            } else if (match.isLive) {
+              var idlePt = idleBall();
+              // Smooth turnover at the 3-minute possession boundary.
+              final withinCycle = (clock + minuteFraction) % 3;
+              if (withinCycle < 0.4 && clock >= 3) {
+                final prevSpots = orderedSpots[!possessionIsTeam1] ?? const [];
+                final prevPath = idleBallPath(
+                  (clock ~/ 3) - 1,
+                  prevSpots,
+                  seedKey:
+                      '${match.id}:${possessionIsTeam1 ? match.team2UserId : match.team1UserId}',
+                );
+                if (prevPath.isNotEmpty) {
+                  final t = (withinCycle / 0.4).clamp(0.0, 1.0);
+                  final s = t * t * (3 - 2 * t);
+                  idlePt = prevPath.last.lerp(idlePt, s);
+                }
+              }
+              // Restart blend after a shot: goal kickoff from centre,
+              // keeper distribution after a save, goal-kick after a miss.
+              final prevEvent = _eventForMinute(events, clock - 1);
+              if (prevEvent != null &&
+                  (prevEvent.type == 'goal' ||
+                      prevEvent.type == 'save' ||
+                      prevEvent.type == 'miss') &&
+                  minuteFraction < 0.4) {
+                final from = _ballPosition(prevEvent, 1, spots, match);
+                final t = (minuteFraction / 0.4).clamp(0.0, 1.0);
+                final s = t * t * (3 - 2 * t);
+                idlePt = from.lerp(idlePt, s);
+              }
+              ball = idlePt;
+            } else {
+              ball = const Pt(0.5, 0.5);
+            }
             final ticker = _latestTicker(events, clock);
 
             return ListView(
@@ -258,7 +320,7 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                         ),
                       ),
                       Text(
-                        '${match.score1 ?? 0} – ${match.score2 ?? 0}',
+                        '${match.score1 ?? 0} â€“ ${match.score2 ?? 0}',
                         style: const TextStyle(
                           color: GafferColors.ink,
                           fontSize: 26,
@@ -300,8 +362,8 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                         Text('Ready when you are', style: text.titleLarge),
                         const SizedBox(height: 8),
                         Text(
-                          'Start the live simulation — one game-minute '
-                          'every second, the same for every viewer.',
+                          'Start the live simulation â€” one game-minute '
+                          'every two seconds, the same for every viewer.',
                           style: text.bodyMedium,
                         ),
                         const SizedBox(height: 16),
@@ -326,45 +388,50 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                         match: match,
                         style1: style1,
                         style2: style2,
+                        playMinute: clock + minuteFraction,
                       ),
-                      if (animEvent != null &&
-                          animEvent.isGoal &&
-                          animProgress > 0.68)
+                      if (_bannerEvent != null &&
+                          _bannerUntil != null &&
+                          _now.isBefore(_bannerUntil!))
                         Positioned.fill(
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'GOAL!',
-                                  style: TextStyle(
-                                    color: GafferColors.lime,
-                                    fontSize: 56,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 2,
-                                    shadows: const [
-                                      Shadow(
-                                        color: Colors.black,
-                                        blurRadius: 18,
-                                      ),
-                                    ],
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _bannerTitle(_bannerEvent!),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: _bannerColor(_bannerEvent!),
+                                      fontSize: 48,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 2,
+                                      shadows: const [
+                                        Shadow(
+                                          color: Colors.black,
+                                          blurRadius: 18,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  playersById[animEvent.playerId]?.name ?? '',
-                                  style: const TextStyle(
-                                    color: GafferColors.ink,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    shadows: [
-                                      Shadow(
-                                        color: Colors.black,
-                                        blurRadius: 12,
-                                      ),
-                                    ],
+                                  Text(
+                                    playersById[_bannerEvent!.playerId]?.name ??
+                                        '',
+                                    style: const TextStyle(
+                                      color: GafferColors.ink,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black,
+                                          blurRadius: 12,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -388,10 +455,10 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                         child: Text(
                           ticker ??
                               (match.isLive
-                                  ? 'Kick-off at the neutral venue…'
+                                  ? 'Kick-off at the neutral venueâ€¦'
                                   : match.isPlayed
                                   ? 'Full time.'
-                                  : 'Waiting for kick-off…'),
+                                  : 'Waiting for kick-offâ€¦'),
                           style: text.bodyMedium?.copyWith(
                             color: GafferColors.ink,
                           ),
@@ -439,8 +506,67 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
   double _animProgress(MatchEvent? event) {
     final start = _animStartReal;
     if (event == null || start == null) return 1;
-    final durationMs = event.isGoal || event.isPen ? 1500 : 1000;
+    final durationMs = switch (event.type) {
+      'goal' || 'pen_scored' || 'pen_missed' => 2000,
+      'save' || 'miss' => 1700,
+      'yellow_card' || 'red_card' => 1300,
+      _ => 1200,
+    };
     return (_now.difference(start).inMilliseconds / durationMs).clamp(0, 1);
+  }
+
+  /// How long the ball stays at its outcome spot after the shot.
+  int _holdMs(MatchEvent event) => switch (event.type) {
+    'goal' || 'pen_scored' || 'pen_missed' => 2600,
+    'save' || 'miss' => 2000,
+    'red_card' => 2200,
+    'yellow_card' => 1500,
+    _ => 1200,
+  };
+
+  /// How long the big centre banner stays up for an event.
+  int _bannerDurationMs(MatchEvent event) => switch (event.type) {
+    'goal' => 2600,
+    'red_card' => 2200,
+    'pen_scored' || 'pen_missed' => 1800,
+    'yellow_card' => 1200,
+    _ => 0,
+  };
+
+  String _bannerTitle(MatchEvent e) => switch (e.type) {
+    'goal' => 'GOAL!',
+    'red_card' => 'RED CARD',
+    'yellow_card' => 'YELLOW CARD',
+    'pen_scored' => 'PENALTY SCORED!',
+    'pen_missed' => 'PENALTY MISSED',
+    _ => e.type.toUpperCase(),
+  };
+
+  Color _bannerColor(MatchEvent e) => switch (e.type) {
+    'goal' || 'pen_scored' => GafferColors.lime,
+    'red_card' => GafferColors.danger,
+    'yellow_card' => GafferColors.warning,
+    _ => GafferColors.steel,
+  };
+
+  MatchEvent? _bannerSourceEvent(List<MatchEvent> events, int minute) {
+    MatchEvent? best;
+    var bestScore = -1;
+    for (final e in events) {
+      if (e.minute != minute) continue;
+      final score = switch (e.type) {
+        'goal' => 4,
+        'red_card' => 3,
+        'pen_scored' || 'pen_missed' => 2,
+        'yellow_card' => 1,
+        _ => 0,
+      };
+      if (score > bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return bestScore > 0 ? best : null;
   }
 
   Pt _ballPosition(
@@ -519,13 +645,13 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
     if (latest == null) return null;
     final name = latest.playerId;
     return switch (latest.type) {
-      'goal' => "${latest.minute}' GOAL — $name scores!",
-      'pen_scored' => 'Penalty scored — $name',
-      'pen_missed' => 'Penalty missed — $name',
-      'save' => "${latest.minute}' Saved — $name's effort is kept out",
-      'miss' => "${latest.minute}' Miss — $name fires wide",
-      'yellow_card' => "${latest.minute}' Yellow card — $name",
-      'red_card' => "${latest.minute}' RED CARD — $name",
+      'goal' => "${latest.minute}' GOAL â€” $name scores!",
+      'pen_scored' => 'Penalty scored â€” $name',
+      'pen_missed' => 'Penalty missed â€” $name',
+      'save' => "${latest.minute}' Saved â€” $name's effort is kept out",
+      'miss' => "${latest.minute}' Miss â€” $name fires wide",
+      'yellow_card' => "${latest.minute}' Yellow card â€” $name",
+      'red_card' => "${latest.minute}' RED CARD â€” $name",
       _ => null,
     };
   }
@@ -539,6 +665,7 @@ class _LivePitch extends StatelessWidget {
     required this.progress,
     required this.now,
     required this.match,
+    required this.playMinute,
     this.style1 = ManagerStyle.balanced,
     this.style2 = ManagerStyle.balanced,
   });
@@ -552,6 +679,7 @@ class _LivePitch extends StatelessWidget {
   final GafferMatch match;
   final ManagerStyle style1;
   final ManagerStyle style2;
+  final double playMinute;
 
   @override
   Widget build(BuildContext context) {
@@ -605,9 +733,15 @@ class _LivePitch extends StatelessWidget {
       return Pt(attackingRight ? 0.8 : 0.2, 0.5);
     }
     final teamId = isTeam1 ? match.team1UserId : match.team2UserId;
-    final hasPossession = e != null && e.minute == match.clockMinute
-        ? e.teamUserId == teamId
-        : ((match.clockMinute ~/ 3).isEven == isTeam1);
+    final double blend;
+    if (e != null && e.minute == match.clockMinute) {
+      blend = e.teamUserId == teamId ? 1.0 : -1.0;
+    } else {
+      // Smooth possession settle: sine over 6-minute full cycle
+      // (+1 team1 peak at 1.5', -1 team2 peak at 4.5').
+      final s = math.sin(math.pi * playMinute / 3);
+      blend = isTeam1 ? s : -s;
+    }
     return playerPositionAt(
       base: base,
       slotPos: slotPos,
@@ -615,7 +749,7 @@ class _LivePitch extends StatelessWidget {
       ball: ballPos,
       nowMs: now.millisecondsSinceEpoch,
       isTeam1: isTeam1,
-      hasPossession: hasPossession,
+      possessionBlend: blend,
       style: isTeam1 ? style1 : style2,
     );
   }
@@ -773,7 +907,7 @@ class _LivePitchPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
-        ellipsis: '…',
+        ellipsis: 'â€¦',
       )..layout(maxWidth: radius * 2.6);
       label.paint(
         canvas,
