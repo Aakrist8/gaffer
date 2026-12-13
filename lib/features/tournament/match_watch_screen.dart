@@ -247,6 +247,15 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                 : (_now.difference(_animStartReal!).inMilliseconds / 1000)
                       .clamp(0.0, 1.0);
             final possessionIsTeam1 = (clock ~/ 3).isEven;
+            final goalMinutes = [
+              for (final e in events)
+                if (e.type == 'goal') e.minute,
+            ];
+            final isKickoff =
+                match.isLive && isKickoffMinute(clock, goalMinutes);
+            final kickBlend = !isKickoff
+                ? 1.0
+                : _smoothstep((minuteFraction / 0.45).clamp(0.0, 1.0));
             Pt idleBall() => idleBallPosition(
               clock + minuteFraction,
               orderedSpots[possessionIsTeam1] ?? const [],
@@ -297,6 +306,12 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
               ball = idlePt;
             } else {
               ball = const Pt(0.5, 0.5);
+            }
+            // Kickoff: ball sits on the centre spot while players set
+            // in their own halves, then play spreads out.
+            if (isKickoff && minuteFraction < 0.25) {
+              final t = (minuteFraction / 0.25).clamp(0.0, 1.0);
+              ball = ball.lerp(const Pt(0.5, 0.5), 1 - t);
             }
             final ticker = _latestTicker(events, clock);
 
@@ -389,6 +404,7 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                         style1: style1,
                         style2: style2,
                         playMinute: clock + minuteFraction,
+                        kickBlend: kickBlend,
                       ),
                       if (_bannerEvent != null &&
                           _bannerUntil != null &&
@@ -533,6 +549,11 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
     _ => 0,
   };
 
+  double _smoothstep(double t) {
+    final c = t.clamp(0.0, 1.0);
+    return c * c * (3 - 2 * c);
+  }
+
   String _bannerTitle(MatchEvent e) => switch (e.type) {
     'goal' => 'GOAL!',
     'red_card' => 'RED CARD',
@@ -666,6 +687,7 @@ class _LivePitch extends StatelessWidget {
     required this.now,
     required this.match,
     required this.playMinute,
+    this.kickBlend = 1.0,
     this.style1 = ManagerStyle.balanced,
     this.style2 = ManagerStyle.balanced,
   });
@@ -680,6 +702,7 @@ class _LivePitch extends StatelessWidget {
   final ManagerStyle style1;
   final ManagerStyle style2;
   final double playMinute;
+  final double kickBlend;
 
   @override
   Widget build(BuildContext context) {
@@ -742,7 +765,7 @@ class _LivePitch extends StatelessWidget {
       final s = math.sin(math.pi * playMinute / 3);
       blend = isTeam1 ? s : -s;
     }
-    return playerPositionAt(
+    final normal = playerPositionAt(
       base: base,
       slotPos: slotPos,
       player: player,
@@ -752,6 +775,9 @@ class _LivePitch extends StatelessWidget {
       possessionBlend: blend,
       style: isTeam1 ? style1 : style2,
     );
+    if (kickBlend >= 1) return normal;
+    // Restart shape: everyone in his own half, gliding out as play resumes.
+    return kickoffSpot(base, isTeam1).lerp(normal, kickBlend);
   }
 }
 

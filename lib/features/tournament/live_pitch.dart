@@ -106,6 +106,22 @@ List<Pt> idleBallPath(int cycle, List<Pt> orderedSpots, {String seedKey = ''}) {
   return path;
 }
 
+/// Kickoff spot: the player's formation spot compressed into his own
+/// half (forwards on the halfway line, everyone behind the ball).
+/// Team 1's own half is x<0.5, Team 2's is x>0.5.
+Pt kickoffSpot(Pt base, bool isTeam1) {
+  return isTeam1
+      ? Pt(base.x * 0.55, base.y)
+      : Pt(1 - (1 - base.x) * 0.55, base.y);
+}
+
+/// Minutes at which play restarts from the centre spot: kickoff (0),
+/// second half (45), extra time (120), and the minute after any goal.
+bool isKickoffMinute(int minute, Iterable<int> goalMinutes) {
+  if (minute == 0 || minute == 45 || minute == 120) return true;
+  return goalMinutes.contains(minute - 1);
+}
+
 /// Ball position during quiet play (no chance this minute): follows the
 /// possession path for the current 3-minute cycle at constant ball
 /// speed (long passes take longer), so the ball visibly moves

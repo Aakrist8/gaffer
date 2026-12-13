@@ -36,6 +36,32 @@ void main() {
     expect(fnv1a32('gaffer'), isNot(fnv1a32('gaffer2')));
   });
 
+  group('kickoffSpot', () {
+    test('team1 players all stay in own (left) half', () {
+      const st = Pt(0.87, 0.5);
+      const gk = Pt(0.125, 0.5);
+      expect(kickoffSpot(st, true).x, lessThan(0.5));
+      expect(kickoffSpot(gk, true).x, lessThan(kickoffSpot(st, true).x));
+      expect(kickoffSpot(st, true).x, closeTo(0.4785, 1e-9));
+    });
+
+    test('team2 players all stay in own (right) half', () {
+      const st = Pt(0.13, 0.5);
+      const gk = Pt(0.875, 0.5);
+      expect(kickoffSpot(st, false).x, greaterThan(0.5));
+      expect(kickoffSpot(gk, false).x, greaterThan(kickoffSpot(st, false).x));
+    });
+
+    test('kickoff minutes: start, half-time, ET, after goals', () {
+      expect(isKickoffMinute(0, const []), isTrue);
+      expect(isKickoffMinute(45, const []), isTrue);
+      expect(isKickoffMinute(120, const []), isTrue);
+      expect(isKickoffMinute(49, const [48]), isTrue);
+      expect(isKickoffMinute(48, const [48]), isFalse);
+      expect(isKickoffMinute(46, const []), isFalse);
+    });
+  });
+
   group('idleBallPosition', () {
     const spots = [
       Pt(0.15, 0.3),
