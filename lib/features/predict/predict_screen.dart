@@ -62,7 +62,7 @@ class PredictScreen extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: _Stat(label: 'Likeliest score', value: '1–1'),
+                        child: _Stat(label: 'Likeliest score', value: '1-1'),
                       ),
                       Expanded(
                         child: _Stat(label: 'Over 2.5', value: '48%'),

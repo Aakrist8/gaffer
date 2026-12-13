@@ -106,7 +106,7 @@ class PlayScreen extends ConsumerWidget {
                       const TagPill('Live rooms', tone: TagTone.lime),
                       const Spacer(),
                       Text(
-                        '2–10 players',
+                        '2-10 players',
                         style: text.bodySmall?.copyWith(
                           color: GafferColors.muted,
                         ),

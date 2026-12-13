@@ -196,7 +196,7 @@ class _MatchCard extends StatelessWidget {
           const Icon(Icons.check, size: 15, color: GafferColors.lime),
         const SizedBox(width: 8),
         Text(
-          score?.toString() ?? '–',
+          score?.toString() ?? '-',
           style: TextStyle(
             color: isWinner ? GafferColors.lime : GafferColors.steel,
             fontSize: 17,
@@ -259,7 +259,7 @@ class _MatchCard extends StatelessWidget {
           if (result?.pens != null) ...[
             const SizedBox(height: 10),
             Text(
-              'Pens ${result!.pens!.team1}–${result.pens!.team2}'
+              'Pens ${result!.pens!.team1}-${result.pens!.team2}'
               '${result.wentExtraTime ? ' · after extra time' : ''}',
               style: Theme.of(
                 context,

@@ -165,7 +165,7 @@ class _WheelPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
-        ellipsis: '…',
+        ellipsis: '...',
       )..layout(maxWidth: radius * 0.62);
 
       canvas.save();

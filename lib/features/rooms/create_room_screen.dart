@@ -114,7 +114,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                   Text('Players', style: text.titleSmall),
                   const SizedBox(height: 4),
                   Text(
-                    'Including you. 2–10 friends, odd numbers get a bye later.',
+                    'Including you. 2-10 friends, odd numbers get a bye later.',
                     style: text.bodySmall,
                   ),
                   const SizedBox(height: 12),

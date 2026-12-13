@@ -152,7 +152,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 10),
                             child: Text(
-                              '–',
+                              '-',
                               style: text.headlineMedium?.copyWith(
                                 color: GafferColors.muted,
                               ),
@@ -176,8 +176,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                           [
                             if (result.wentExtraTime) 'After extra time',
                             if (result.pens != null)
-                              'Penalties ${result.pens!.team1}–${result.pens!.team2}',
-                            'xG ${result.team1.xg.toStringAsFixed(2)} – ${result.team2.xg.toStringAsFixed(2)}',
+                              'Penalties ${result.pens!.team1}-${result.pens!.team2}',
+                            'xG ${result.team1.xg.toStringAsFixed(2)} - ${result.team2.xg.toStringAsFixed(2)}',
                           ].join(' · '),
                           style: text.bodySmall?.copyWith(
                             color: GafferColors.steel,
@@ -338,7 +338,7 @@ class _TeamScore extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          score?.toString() ?? '–',
+          score?.toString() ?? '-',
           style: TextStyle(
             color: winner ? GafferColors.lime : GafferColors.ink,
             fontSize: 44,

@@ -320,7 +320,7 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                         ),
                       ),
                       Text(
-                        '${match.score1 ?? 0} â€“ ${match.score2 ?? 0}',
+                        '${match.score1 ?? 0} - ${match.score2 ?? 0}',
                         style: const TextStyle(
                           color: GafferColors.ink,
                           fontSize: 26,
@@ -907,7 +907,7 @@ class _LivePitchPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
-        ellipsis: 'â€¦',
+        ellipsis: '...',
       )..layout(maxWidth: radius * 2.6);
       label.paint(
         canvas,
