@@ -232,6 +232,8 @@ class _MatchWatchScreenState extends ConsumerState<MatchWatchScreen> {
                 ? idleBallPosition(
                     clock + minuteFraction,
                     orderedSpots[possessionIsTeam1] ?? const [],
+                    seedKey:
+                        '${match.id}:${possessionIsTeam1 ? match.team1UserId : match.team2UserId}',
                   )
                 : const Pt(0.5, 0.5);
             final ticker = _latestTicker(events, clock);

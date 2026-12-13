@@ -37,12 +37,24 @@ void main() {
   });
 
   group('idleBallPosition', () {
-    const spots = [Pt(0.2, 0.5), Pt(0.5, 0.3), Pt(0.8, 0.6)];
+    const spots = [
+      Pt(0.15, 0.3),
+      Pt(0.3, 0.65),
+      Pt(0.45, 0.35),
+      Pt(0.55, 0.7),
+      Pt(0.68, 0.25),
+      Pt(0.82, 0.55),
+      Pt(0.9, 0.45),
+    ];
 
-    test('starts at first spot, reaches last at cycle midpoint', () {
-      expect(idleBallPosition(0, spots), spots.first);
-      expect(idleBallPosition(1.5, spots), spots.last);
-      expect(idleBallPosition(3, spots), spots.first);
+    test('deterministic per seed', () {
+      final a = idleBallPath(0, spots, seedKey: 'match-1');
+      final b = idleBallPath(0, spots, seedKey: 'match-1');
+      expect(a, b);
+      expect(
+        idleBallPosition(0.7, spots, seedKey: 'match-1'),
+        idleBallPosition(0.7, spots, seedKey: 'match-1'),
+      );
     });
 
     test('empty spots fall back to centre', () {
@@ -50,10 +62,23 @@ void main() {
     });
 
     test('ball moves between minutes (not stuck at centre)', () {
-      final a = idleBallPosition(0.4, spots);
-      final b = idleBallPosition(0.9, spots);
+      final a = idleBallPosition(0.2, spots, seedKey: 'match-1');
+      final b = idleBallPosition(1.1, spots, seedKey: 'match-1');
       expect(a, isNot(b));
-      expect(a.x, lessThan(b.x));
+    });
+
+    test('paths contain back passes and long switches across cycles', () {
+      var hasBack = false;
+      var hasSwitch = false;
+      for (var cycle = 0; cycle < 30; cycle++) {
+        final path = idleBallPath(cycle, spots, seedKey: 'match-1');
+        for (var i = 0; i < path.length - 1; i++) {
+          if (path[i + 1].x < path[i].x - 0.01) hasBack = true;
+          if ((path[i + 1].y - path[i].y).abs() > 0.25) hasSwitch = true;
+        }
+      }
+      expect(hasBack, isTrue, reason: 'expected a backward pass somewhere');
+      expect(hasSwitch, isTrue, reason: 'expected a switch of play somewhere');
     });
   });
 }
