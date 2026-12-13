@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,42 +10,10 @@ import '../../data/models/room.dart';
 import '../../data/repositories/room_repository.dart';
 import '../../data/repositories/tournament_repository.dart';
 
-class TournamentScreen extends ConsumerStatefulWidget {
+class TournamentScreen extends ConsumerWidget {
   const TournamentScreen({super.key, required this.roomId});
 
   final String roomId;
-
-  @override
-  ConsumerState<TournamentScreen> createState() => _TournamentScreenState();
-}
-
-class _TournamentScreenState extends ConsumerState<TournamentScreen> {
-  bool _simulating = false;
-  String? _simError;
-
-  Future<void> _simulatePending(List<GafferMatch> matches) async {
-    if (_simulating) return;
-    _simulating = true;
-    final repo = ref.read(tournamentRepositoryProvider);
-    for (final match in matches) {
-      if (!mounted) return;
-      if (match.status != MatchStatus.pending) continue;
-      try {
-        await repo.simulateMatch(match.id);
-        if (mounted && _simError != null) {
-          setState(() => _simError = null);
-        }
-      } catch (error) {
-        // Surface failures instead of spinning silently forever.
-        if (mounted) {
-          setState(() => _simError = error.toString());
-        }
-        break;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-    }
-    if (mounted) setState(() => _simulating = false);
-  }
 
   String _roundLabel(int round, int maxRound) {
     if (round == maxRound) return 'Final';
@@ -57,32 +23,19 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    final roomAsync = ref.watch(roomStreamProvider(widget.roomId));
-    final membersAsync = ref.watch(roomMembersStreamProvider(widget.roomId));
-    final matchesAsync = ref.watch(matchesStreamProvider(widget.roomId));
+    final roomAsync = ref.watch(roomStreamProvider(roomId));
+    final membersAsync = ref.watch(roomMembersStreamProvider(roomId));
+    final matchesAsync = ref.watch(matchesStreamProvider(roomId));
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/room/${widget.roomId}'),
+          onPressed: () => context.go('/room/$roomId'),
         ),
         title: const Text('Tournament'),
-        actions: [
-          if (_simulating)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
-        ],
       ),
       body: SafeArea(
         child: roomAsync.when(
@@ -101,13 +54,6 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
             final members = membersAsync.value ?? const <RoomMember>[];
             final names = {for (final m in members) m.userId: m.displayName};
             final matches = matchesAsync.value ?? const <GafferMatch>[];
-
-            final pending = matches.where((m) => m.isPending).toList();
-            if (pending.isNotEmpty && !_simulating && _simError == null) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                unawaited(_simulatePending(pending));
-              });
-            }
 
             final maxRound = matches.isEmpty
                 ? 0
@@ -147,47 +93,17 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
                   )
                 else
                   SectionCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _simError != null
-                                    ? 'Simulation failed — see below.'
-                                    : _simulating
-                                    ? 'Simulating matches on the server…'
-                                    : 'Matches simulate once, server-side — '
-                                          'everyone sees the same results.',
-                                style: text.bodyMedium,
-                              ),
-                            ),
-                            const TagPill('Live', tone: TagTone.lime),
-                          ],
+                        Expanded(
+                          child: Text(
+                            'Matches are played live, minute by minute — '
+                            'tap a pending match to kick off, or a live '
+                            'match to watch it unfold.',
+                            style: text.bodyMedium,
+                          ),
                         ),
-                        if (_simError != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            _simError!.length > 220
-                                ? '${_simError!.substring(0, 220)}…'
-                                : _simError!,
-                            style: text.bodySmall?.copyWith(
-                              color: GafferColors.danger,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            onPressed: _simulating
-                                ? null
-                                : () {
-                                    setState(() => _simError = null);
-                                    unawaited(_simulatePending(pending));
-                                  },
-                            icon: const Icon(Icons.refresh, size: 16),
-                            label: const Text('Retry simulation'),
-                          ),
-                        ],
+                        const TagPill('Live', tone: TagTone.lime),
                       ],
                     ),
                   ),
@@ -224,9 +140,15 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
                                     names: names,
                                     onTap: match.isPlayed
                                         ? () => context.go(
-                                            '/room/${widget.roomId}/match/${match.id}',
+                                            '/room/$roomId/match/${match.id}',
                                           )
-                                        : null,
+                                        : match.isLive
+                                        ? () => context.go(
+                                            '/room/$roomId/watch/${match.id}',
+                                          )
+                                        : () => context.go(
+                                            '/room/$roomId/match/${match.id}',
+                                          ),
                                   ),
                                   const SizedBox(height: 12),
                                 ],
@@ -311,8 +233,12 @@ class _MatchCard extends StatelessWidget {
                     ? 'Bye'
                     : match.isPlayed
                     ? 'Played'
+                    : match.isLive
+                    ? "LIVE ${match.clockMinute}'"
                     : 'Pending',
-                tone: match.isPlayed || match.isBye
+                tone: match.isLive
+                    ? TagTone.danger
+                    : match.isPlayed || match.isBye
                     ? TagTone.lime
                     : TagTone.warning,
               ),

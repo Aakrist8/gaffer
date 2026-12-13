@@ -6,10 +6,10 @@ import 'managers.dart';
 
 /// Relationship between two linked players, by colour on the pitch.
 enum LinkStrength {
-  /// Same club — green.
+  /// Strong link — green: same club, or same league AND same nation.
   club,
 
-  /// Same league and/or same nation, different club — yellow.
+  /// Medium link — yellow: same league or same nation (not both).
   related,
 
   /// No relation — red.
@@ -135,7 +135,9 @@ String leagueOfClub(String clubId, Map<String, Club> clubsById) {
       leagueOfClub(a.clubId, clubsById).isNotEmpty;
   final sameNation = a.nation == b.nation;
   if (sameLeague && sameNation) {
-    return (strength: LinkStrength.related, score: 0.75);
+    // Both matches: strong link, shown green like same club
+    // (score stays 0.75 — same club at 1.0 is still stronger).
+    return (strength: LinkStrength.club, score: 0.75);
   }
   if (sameLeague || sameNation) {
     return (strength: LinkStrength.related, score: 0.5);

@@ -12,6 +12,7 @@ import '../features/rooms/join_room_screen.dart';
 import '../features/rooms/lobby_screen.dart';
 import '../features/squad/manager_screen.dart';
 import '../features/tournament/match_detail_screen.dart';
+import '../features/tournament/match_watch_screen.dart';
 import '../features/tournament/tournament_screen.dart';
 import '../features/squad/squad_screen.dart';
 import 'shell.dart';
@@ -65,6 +66,13 @@ final GoRouter gafferRouter = GoRouter(
       path: '/room/:roomId/tournament',
       builder: (context, state) =>
           TournamentScreen(roomId: state.pathParameters['roomId'] ?? ''),
+    ),
+    GoRoute(
+      path: '/room/:roomId/watch/:matchId',
+      builder: (context, state) => MatchWatchScreen(
+        roomId: state.pathParameters['roomId'] ?? '',
+        matchId: state.pathParameters['matchId'] ?? '',
+      ),
     ),
     GoRoute(
       path: '/room/:roomId/match/:matchId',

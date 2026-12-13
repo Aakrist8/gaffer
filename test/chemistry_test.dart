@@ -58,13 +58,13 @@ void main() {
       expect(r.score, 1.0);
     });
 
-    test('same league + nation scores 0.75', () {
+    test('same league + nation scores 0.75 and counts as strong (green)', () {
       final r = linkBetween(
         _p('a', 'ST', club: 'x'),
         _p('b', 'ST', club: 'y'),
         clubs,
       );
-      expect(r.strength, LinkStrength.related);
+      expect(r.strength, LinkStrength.club);
       expect(r.score, 0.75);
     });
 

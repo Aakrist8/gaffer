@@ -96,4 +96,6 @@ These are non-negotiable and are checked in review:
       `SIMULATION_FORMULA.md`; migration 0006 + `simulate-match` Edge
       Function deployed; 3-player E2E verified: bye -> semi (pens) ->
       final -> champion + hash verify)
+- [x] Session 5b — live matches (SQL tick engine in
+      `0007_live_matches.sql` + 11v11 watch screen built; applied; live E2E + browser demo verified)
 - [ ] Session 6 — match predictor and transfer value estimator

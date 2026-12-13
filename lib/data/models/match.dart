@@ -3,6 +3,7 @@
 
 enum MatchStatus {
   pending,
+  live,
   played,
   bye;
 
@@ -28,6 +29,8 @@ class GafferMatch {
     required this.score2,
     required this.winnerId,
     required this.result,
+    this.startedAt,
+    this.clockMinute = 0,
   });
 
   factory GafferMatch.fromJson(Map<String, dynamic> json) => GafferMatch(
@@ -48,6 +51,10 @@ class GafferMatch {
             ),
           )
         : null,
+    startedAt: json['started_at'] == null
+        ? null
+        : DateTime.tryParse(json['started_at'].toString()),
+    clockMinute: (json['clock_minute'] as num?)?.toInt() ?? 0,
   );
 
   final String id;
@@ -61,10 +68,13 @@ class GafferMatch {
   final int? score2;
   final String? winnerId;
   final MatchResult? result;
+  final DateTime? startedAt;
+  final int clockMinute;
 
   bool get isBye => status == MatchStatus.bye;
   bool get isPlayed => status == MatchStatus.played;
   bool get isPending => status == MatchStatus.pending;
+  bool get isLive => status == MatchStatus.live;
 }
 
 class TeamScore {
@@ -134,23 +144,41 @@ class MatchEvent {
     required this.teamUserId,
     required this.playerId,
     this.assistId,
+    this.chainIds = const [],
   });
 
-  factory MatchEvent.fromJson(Map<String, dynamic> json) => MatchEvent(
-    minute: (json['minute'] as num).toInt(),
-    type: json['type'] as String,
-    teamUserId: json['teamUserId'] as String,
-    playerId: json['playerId'] as String,
-    assistId: json['assistId'] as String?,
-  );
+  factory MatchEvent.fromJson(Map<String, dynamic> json) {
+    final payload = json['payload'];
+    final chainRaw = payload is Map ? payload['chain'] : null;
+    return MatchEvent(
+      minute: (json['minute'] as num).toInt(),
+      type: json['type'] as String,
+      teamUserId:
+          json['teamUserId']?.toString() ??
+          json['team_user_id']?.toString() ??
+          '',
+      playerId:
+          json['playerId']?.toString() ?? json['player_id']?.toString() ?? '',
+      assistId: json['assistId']?.toString() ?? json['assist_id']?.toString(),
+      chainIds: chainRaw is List
+          ? chainRaw.map((e) => e.toString()).toList()
+          : const [],
+    );
+  }
 
   final int minute;
-  final String type; // goal | save | miss | yellow_card
+  final String
+  type; // goal | save | miss | yellow_card | red_card | pen_scored | pen_missed
   final String teamUserId;
   final String playerId;
   final String? assistId;
 
+  /// Teammate ids the ball passes through before the shot (live payload).
+  final List<String> chainIds;
+
   bool get isGoal => type == 'goal';
+  bool get isChance => type == 'goal' || type == 'save' || type == 'miss';
+  bool get isPen => type == 'pen_scored' || type == 'pen_missed';
 }
 
 class MatchResult {
@@ -166,6 +194,8 @@ class MatchResult {
     required this.engineVersion,
     this.team1PlayerIds = const [],
     this.team2PlayerIds = const [],
+    this.team1Xi = const [],
+    this.team2Xi = const [],
   });
 
   factory MatchResult.fromJson(Map<String, dynamic> json) => MatchResult(
@@ -196,7 +226,29 @@ class MatchResult {
     engineVersion: json['engineVersion'] as String? ?? '',
     team1PlayerIds: _xiPlayerIds(json, 'team1'),
     team2PlayerIds: _xiPlayerIds(json, 'team2'),
+    team1Xi: _xiEntries(json, 'team1'),
+    team2Xi: _xiEntries(json, 'team2'),
   );
+
+  static List<MatchXiEntry> _xiEntries(
+    Map<String, dynamic> json,
+    String teamKey,
+  ) {
+    final inputs = json['inputs'];
+    if (inputs is! Map) return const [];
+    final team = inputs[teamKey];
+    if (team is! Map) return const [];
+    final xi = team['xi'];
+    if (xi is! List) return const [];
+    return [
+      for (final e in xi)
+        if (e is Map && e['player'] is Map)
+          MatchXiEntry(
+            slotId: (e['slotId'] ?? '').toString(),
+            playerId: ((e['player'] as Map)['id'] ?? '').toString(),
+          ),
+    ].where((e) => e.playerId.isNotEmpty).toList();
+  }
 
   static List<String> _xiPlayerIds(Map<String, dynamic> json, String teamKey) {
     final inputs = json['inputs'];
@@ -223,4 +275,14 @@ class MatchResult {
   final String engineVersion;
   final List<String> team1PlayerIds;
   final List<String> team2PlayerIds;
+  final List<MatchXiEntry> team1Xi;
+  final List<MatchXiEntry> team2Xi;
+}
+
+/// One starter in the stored match inputs (slot + player id).
+class MatchXiEntry {
+  const MatchXiEntry({required this.slotId, required this.playerId});
+
+  final String slotId;
+  final String playerId;
 }

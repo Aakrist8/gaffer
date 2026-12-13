@@ -32,21 +32,17 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   bool _busy = false;
   bool? _verified;
 
-  Future<void> _simulate() async {
+  Future<void> _startLive() async {
+    final router = GoRouter.of(context);
     setState(() => _busy = true);
     try {
-      await ref
-          .read(tournamentRepositoryProvider)
-          .simulateMatch(widget.matchId);
-    } catch (_) {
+      await ref.read(tournamentRepositoryProvider).startLive(widget.matchId);
+      if (mounted) router.go('/room/${widget.roomId}/watch/${widget.matchId}');
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('Simulation could not be triggered. Try again.'),
-            ),
-          );
+          ..showSnackBar(SnackBar(content: Text(friendlyRoomError(e))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -224,12 +220,22 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         FilledButton.icon(
                           onPressed: _busy
                               ? null
-                              : () => unawaited(_simulate()),
+                              : () => unawaited(_startLive()),
                           icon: const Icon(Icons.play_arrow, size: 19),
-                          label: const Text('Simulate on server'),
+                          label: const Text('Kick off live'),
+                        ),
+                      ] else if (match.isLive) ...[
+                        const SizedBox(height: 18),
+                        FilledButton.icon(
+                          onPressed: () => context.go(
+                            '/room/${widget.roomId}/watch/${match!.id}',
+                          ),
+                          icon: const Icon(Icons.live_tv_outlined, size: 19),
+                          label: Text("Watch live · ${match.clockMinute}'"),
                         ),
                       ],
-                      if (match.isPlayed) ...[
+                      if (match.isPlayed &&
+                          result?.engineVersion == '1.0.0') ...[
                         const SizedBox(height: 16),
                         OutlinedButton.icon(
                           onPressed: _busy ? null : () => unawaited(_verify()),
@@ -382,6 +388,17 @@ class _EventRow extends StatelessWidget {
         Icons.stop,
         GafferColors.warning,
         'Yellow card — $playerName',
+      ),
+      'red_card' => (Icons.stop, GafferColors.danger, 'RED CARD — $playerName'),
+      'pen_scored' => (
+        Icons.sports_soccer,
+        GafferColors.lime,
+        'Penalty scored — $playerName',
+      ),
+      'pen_missed' => (
+        Icons.circle_outlined,
+        GafferColors.muted,
+        'Penalty missed — $playerName',
       ),
       _ => (Icons.circle_outlined, GafferColors.muted, 'Miss — $playerName'),
     };
